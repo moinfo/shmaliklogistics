@@ -81,6 +81,7 @@ class MaintenanceController extends Controller
         DB::transaction(function () use ($validated, $request) {
             foreach ($validated['records'] as $rec) {
                 $rec['created_by'] = $request->user()->id;
+                $rec['cost']       = $rec['cost'] ?? 0; // validation allows a blank cost; the column is NOT NULL
                 ServiceRecord::create($rec);
             }
 

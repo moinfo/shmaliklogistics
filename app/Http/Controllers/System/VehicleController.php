@@ -174,6 +174,7 @@ class VehicleController extends Controller
             foreach ($validated['records'] as $rec) {
                 $rec['vehicle_id'] = $vehicle->id;
                 $rec['created_by'] = $request->user()->id;
+                $rec['cost']       = $rec['cost'] ?? 0; // validation allows a blank cost; the column is NOT NULL
                 ServiceRecord::create($rec);
             }
 

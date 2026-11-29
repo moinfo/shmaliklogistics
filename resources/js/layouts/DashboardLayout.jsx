@@ -157,6 +157,7 @@ const navItems = [
             { icon: '🏢', label: 'Departments',              href: '/system/settings/departments',            perm: 'settings.view' },
             { icon: '🔑', label: 'Roles & Permissions',     href: '/system/settings/roles',                   perm: 'settings.view' },
             { icon: '👤', label: 'Users',                    href: '/system/settings/users',                  perm: 'settings.view' },
+            { icon: '🔔', label: 'Inspection Alerts',        href: '/system/settings/inspection-alerts',       perm: 'settings.view' },
         ],
     },
 

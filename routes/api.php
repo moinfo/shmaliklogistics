@@ -18,6 +18,7 @@ Route::post('/auth/login', [AuthController::class, 'login']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/device-token', [\App\Http\Controllers\Api\DeviceTokenController::class, 'store']);
 
     Route::prefix('driver')->group(function () {
         Route::get('/dashboard', DashboardController::class);
@@ -127,6 +128,9 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/real-estate/leases/{id}', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'leaseShow'])->middleware('permission:realestate_leases.view');
             Route::get('/real-estate/rent-invoices', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'rentInvoices'])->middleware('permission:realestate_rent.view');
             Route::get('/real-estate/expenses', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'expenses'])->middleware('permission:realestate_expenses.view');
+            Route::get('/real-estate/reports/profitability', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'reportProfitability'])->middleware('permission:realestate_reports.view');
+            Route::get('/real-estate/reports/occupancy', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'reportOccupancy'])->middleware('permission:realestate_reports.view');
+            Route::get('/real-estate/reports/arrears', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'reportArrears'])->middleware('permission:realestate_reports.view');
             // Real Estate — write actions (record payment / add expense / upload mkataba)
             Route::post('/real-estate/rent-invoices/{id}/payments', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'storePayment'])->middleware('permission:realestate_rent.create');
             Route::post('/real-estate/expenses', [\App\Http\Controllers\Api\Staff\Modules\RealEstateController::class, 'storeExpense'])->middleware('permission:realestate_expenses.create');

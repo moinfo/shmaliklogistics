@@ -15,9 +15,10 @@ class Client extends Model
         'name', 'company_name', 'email', 'phone', 'phone_alt',
         'address', 'tin_number', 'vrn_number', 'status', 'notes', 'created_by',
         'portal_password', 'portal_active', 'last_portal_login',
+        'fcm_token', 'fcm_token_updated_at',
     ];
 
-    protected $hidden = ['portal_password'];
+    protected $hidden = ['portal_password', 'fcm_token'];
 
     protected $casts = [
         'portal_active'      => 'boolean',

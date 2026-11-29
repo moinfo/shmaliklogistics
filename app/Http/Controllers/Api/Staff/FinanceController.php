@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Staff;
 use App\Http\Controllers\Controller;
 use App\Models\BillingDocument;
 use App\Models\Payment;
+use App\Services\FcmService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -233,8 +234,17 @@ class FinanceController extends Controller
         $invoice->update(['status' => $newStatus]);
 
         // Return the updated invoice in the same shape as invoiceShow
-        $invoice->load(['client:id,name,company_name,email,phone', 'trip:id,trip_number,route_from,route_to', 'items', 'payments']);
+        $invoice->load(['client:id,name,company_name,email,phone,fcm_token', 'trip:id,trip_number,route_from,route_to', 'items', 'payments']);
         $invoice->append(['amount_paid', 'balance_due']);
+
+        if ($invoice->client?->fcm_token) {
+            app(FcmService::class)->sendToToken(
+                $invoice->client->fcm_token,
+                'Malipo Yamepokelewa',
+                'Malipo ya TZS ' . number_format($data['amount'], 2) . " kwa invoice {$invoice->document_number} yamepokelewa.",
+                ['type' => 'payment_recorded', 'invoice_id' => (string) $invoice->id],
+            );
+        }
 
         return response()->json([
             'invoice' => $invoice,

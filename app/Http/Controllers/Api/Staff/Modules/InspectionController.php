@@ -92,7 +92,7 @@ class InspectionController extends Controller
         ];
 
         if ($withItems) {
-            $raw = $inspection->items ?? [];
+            $byKey = $inspection->items_normalized;
 
             $issueCount = 0;
             $okCount    = 0;
@@ -101,7 +101,7 @@ class InspectionController extends Controller
             foreach (VehicleInspection::$checklistSections as $key => $section) {
                 $items = [];
                 foreach ($section['items'] as $itemKey => $itemLabel) {
-                    $status = $raw[$itemKey] ?? null;
+                    $status = $byKey[$itemKey]['status'] ?? null;
                     if ($status === 'ok') {
                         $okCount++;
                     } elseif ($status === 'issue') {

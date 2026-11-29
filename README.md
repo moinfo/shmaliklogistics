@@ -27,6 +27,7 @@ A comprehensive, modular logistics ERP designed specifically for Tanzanian freig
 | Build Tool | Vite 6 |
 | Node | v24 |
 | Excel parsing | phpoffice/phpspreadsheet |
+| Push Notifications | Firebase Cloud Messaging (FCM) — mobile app (Android) |
 
 ---
 
@@ -103,7 +104,7 @@ composer run dev             # starts Laravel + Vite concurrently
 |--------|--------|-------|
 | Vehicle Management | ✅ Complete | Status, assignment, document tracking |
 | Driver Management | ✅ Complete | License, assignment, status, photo |
-| Driver Portal | ✅ Complete | Mobile-first portal: inspections, 3-hr check-ins, expense entry, live alerts |
+| Driver Portal | ✅ Complete | Mobile-first portal: inspections, 3-hr check-ins, expense entry, live alerts, push notifications |
 | Vehicle Inspections | ✅ Complete | 5-section sectioned checklist (Engine, Tyres, Lights, Safety, Cargo/Docs) |
 | Fleet Utilization Report | ✅ Complete | Active vs idle, mileage analysis |
 | Maintenance / Service Records | ✅ Complete | Service history, cost tracking |
@@ -260,6 +261,46 @@ MAIL_PASSWORD=your_password
 MAIL_FROM_ADDRESS=info@shmalik.co.tz
 MAIL_FROM_NAME="SH Malik Logistics"
 ```
+
+---
+
+## Push Notifications (FCM)
+
+Push notifications to the mobile app (`../mobile`) go through Firebase Cloud Messaging. The mobile app registers its device token after login via `POST /api/device-token`; the backend stores it on `users.fcm_token` / `clients.fcm_token` and sends through `App\Services\FcmService`.
+
+**Current triggers:**
+
+| Event | Recipient |
+|-------|-----------|
+| Trip assigned to a driver | Driver (`User`) |
+| Leave / Advance / Loan approved or rejected | Employee (`User`, matched by email) |
+| Invoice created | Client (customer portal) |
+| Payment recorded | Client (customer portal) |
+| Document / permit / vehicle / invoice / GPS expiry (daily, 07:00) | Staff with the matching module permission |
+
+Push send failures are logged and never block the triggering action (missing/invalid credentials just no-op).
+
+**Setup — `.env`:**
+
+```env
+FIREBASE_PROJECT_ID=your-firebase-project-id
+FIREBASE_CREDENTIALS_PATH=/absolute/path/to/service-account.json
+```
+
+1. Firebase Console → add an Android app with package `co.tz.shmalik.shmalik_driver` → download `google-services.json` → place at `mobile/android/app/google-services.json`.
+2. Firebase Console → Project settings → Service accounts → **Generate new private key** → save the JSON **outside of git** (e.g. `storage/app/private/firebase/service-account.json`, already git-ignored) → point `FIREBASE_CREDENTIALS_PATH` at it.
+3. `php artisan migrate` (adds `fcm_token` / `fcm_token_updated_at` to `users` and `clients`).
+
+Platform support is Android-only for now; iOS (APNs) is not wired up yet.
+
+**⚠️ Deploying to the live server:** these 2 files are git-ignored (secrets) and only exist on this local machine — they must be copied to the production server by hand on every fresh deploy/server:
+
+| File | Local path |
+|------|-----------|
+| Firebase Android config | `mobile/android/app/google-services.json` |
+| Firebase Admin service account | `web/storage/app/private/firebase/service-account.json` |
+
+On the production server, also set `FIREBASE_PROJECT_ID` and `FIREBASE_CREDENTIALS_PATH` in `.env` (same values, but `FIREBASE_CREDENTIALS_PATH` must point at wherever the service-account file actually lands on that server, e.g. `/var/www/shmalik/web/storage/app/private/firebase/service-account.json`) — then `php artisan config:clear` if config is cached.
 
 ---
 

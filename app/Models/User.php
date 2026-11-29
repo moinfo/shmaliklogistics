@@ -14,9 +14,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, HasApiTokens;
 
-    protected $fillable = ['name', 'email', 'avatar', 'birth_region', 'birth_district', 'password', 'role_id'];
+    protected $fillable = ['name', 'email', 'avatar', 'birth_region', 'birth_district', 'password', 'role_id', 'fcm_token', 'fcm_token_updated_at', 'notify_inspection_reports'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'fcm_token'];
 
     protected $appends = ['avatar_url'];
 
@@ -52,6 +52,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'notify_inspection_reports' => 'boolean',
         ];
     }
 }

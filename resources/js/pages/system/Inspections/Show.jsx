@@ -17,7 +17,10 @@ function Row({ label, value, color = 'var(--c-text)' }) {
 export default function AdminInspectionShow({ inspection, checklist, statuses, types }) {
     const s = statuses[inspection.overall_status] ?? { label: inspection.overall_status, color: '#94A3B8' };
     const t = types[inspection.inspection_type] ?? { label: inspection.inspection_type, color: '#94A3B8' };
-    const items = inspection.items ?? {};
+    // `items` has existed in two different stored shapes (mobile app vs.
+    // the web driver portal) — `items_normalized` (server-computed) is
+    // always {key: {status, note}}, so always read through it, not `items`.
+    const items = inspection.items_normalized ?? {};
 
     return (
         <DashboardLayout title="Inspection Report">
@@ -65,14 +68,14 @@ export default function AdminInspectionShow({ inspection, checklist, statuses, t
                             <Text fw={700} style={{ color: 'var(--c-text)' }}>Checklist</Text>
                         </Box>
                         {Object.entries(checklist).map(([key, label]) => {
-                            const item = items[key] ?? { status: 'na', notes: '' };
+                            const item = items[key] ?? { status: 'na', note: '' };
                             const c = itemColors[item.status] ?? '#64748B';
                             return (
                                 <Box key={key} style={{ padding: '12px 20px', borderBottom: '1px solid var(--c-border-subtle)' }}>
                                     <Group justify="space-between" align="flex-start">
                                         <Box style={{ flex: 1 }}>
                                             <Text size="sm" fw={600} style={{ color: 'var(--c-text)' }}>{label}</Text>
-                                            {item.notes && <Text size="xs" mt={4} style={{ color: '#FCA5A5' }}>↪ {item.notes}</Text>}
+                                            {item.note && <Text size="xs" mt={4} style={{ color: '#FCA5A5' }}>↪ {item.note}</Text>}
                                         </Box>
                                         <Box style={{ background: c + '22', border: `1px solid ${c}55`, borderRadius: 8, padding: '3px 10px' }}>
                                             <Text size="10px" fw={700} style={{ color: c }}>{itemLabels[item.status] ?? item.status}</Text>

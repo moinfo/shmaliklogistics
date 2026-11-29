@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\Driver;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Models\VehicleInspection;
+use App\Services\FcmService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -69,6 +71,31 @@ class InspectionController extends Controller
             'created_by'      => $request->user()->id,
         ]);
 
+        $this->notifyReportRecipients($driver, $inspection);
+
         return response()->json(['inspection' => $inspection], 201);
+    }
+
+    private function notifyReportRecipients(\App\Models\Driver $driver, VehicleInspection $inspection): void
+    {
+        $recipients = User::where('notify_inspection_reports', true)->whereNotNull('fcm_token')->get();
+
+        if ($recipients->isEmpty()) {
+            return;
+        }
+
+        $fcm       = app(FcmService::class);
+        $windowLabel = VehicleInspection::$types[$inspection->inspection_type]['label'] ?? $inspection->inspection_type;
+        $statusLabel = VehicleInspection::$statuses[$inspection->overall_status]['label'] ?? $inspection->overall_status;
+        $vehiclePlate = $driver->vehicle?->plate ?? 'N/A';
+
+        foreach ($recipients as $recipient) {
+            $fcm->sendToToken(
+                $recipient->fcm_token,
+                'Ripoti ya Ukaguzi wa Gari',
+                "{$driver->name} amewasilisha ukaguzi wa {$windowLabel} wa gari {$vehiclePlate} — hali: {$statusLabel}.",
+                ['type' => 'inspection_report', 'inspection_id' => $inspection->id],
+            );
+        }
     }
 }

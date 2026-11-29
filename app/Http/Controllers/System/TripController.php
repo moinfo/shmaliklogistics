@@ -9,6 +9,7 @@ use App\Models\TripExpenseLine;
 use App\Models\Trip;
 use App\Models\Vehicle;
 use App\Models\CompanySetting;
+use App\Services\FcmService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -95,8 +96,31 @@ class TripController extends Controller
 
         $trip = Trip::create($data);
 
+        $this->notifyDriverOfTrip($trip);
+
         return redirect()->route('system.trips.show', $trip)
             ->with('success', "Trip {$trip->trip_number} created successfully.");
+    }
+
+    // Pushes to the assigned driver's phone when a trip is created for them,
+    // or re-assigned to a different driver. Never blocks the save on failure.
+    private function notifyDriverOfTrip(Trip $trip, ?int $previousDriverId = null): void
+    {
+        if (! $trip->driver_id || $trip->driver_id === $previousDriverId) {
+            return;
+        }
+
+        $fcmToken = $trip->driver?->user?->fcm_token;
+        if (! $fcmToken) {
+            return;
+        }
+
+        app(FcmService::class)->sendToToken(
+            $fcmToken,
+            'Trip Mpya Imepangwa',
+            "Umepangiwa safari {$trip->trip_number}: {$trip->route_from} \u{2192} {$trip->route_to}",
+            ['type' => 'trip_assigned', 'trip_id' => (string) $trip->id],
+        );
     }
 
     private function validateTrip(Request $request): array
@@ -189,7 +213,9 @@ class TripController extends Controller
         $data = $this->validateTrip($request);
         $this->syncLegacyFields($data);
 
+        $previousDriverId = $trip->driver_id;
         $trip->update($data);
+        $this->notifyDriverOfTrip($trip, $previousDriverId);
 
         return redirect()->route('system.trips.show', $trip)
             ->with('success', "Trip {$trip->trip_number} updated successfully.");

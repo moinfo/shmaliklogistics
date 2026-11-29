@@ -24,6 +24,43 @@ class VehicleInspection extends Model
         'lng'          => 'decimal:7',
     ];
 
+    protected $appends = ['items_normalized'];
+
+    /**
+     * `items` has been stored in two different shapes historically:
+     * the mobile app writes a list `[{key, status, note}, ...]`, the web
+     * driver portal writes a keyed object `{key: {status, notes}}`. Every
+     * place that displays a checklist must read through this accessor
+     * instead of `items` directly, so both shapes (and any already in the
+     * database) render correctly as `{key: {status, note}}`.
+     */
+    public function getItemsNormalizedAttribute(): array
+    {
+        $raw = $this->items ?? [];
+        $out = [];
+
+        foreach ($raw as $k => $v) {
+            if (is_array($v) && array_key_exists('key', $v)) {
+                // List shape: [{key, status, note}, ...]
+                $out[$v['key']] = [
+                    'status' => $v['status'] ?? null,
+                    'note'   => $v['note'] ?? $v['notes'] ?? null,
+                ];
+            } elseif (is_array($v)) {
+                // Keyed-object shape: {itemKey: {status, notes|note}}
+                $out[$k] = [
+                    'status' => $v['status'] ?? null,
+                    'note'   => $v['note'] ?? $v['notes'] ?? null,
+                ];
+            } else {
+                // Flat shape: {itemKey: 'ok'|'issue'}
+                $out[$k] = ['status' => $v, 'note' => null];
+            }
+        }
+
+        return $out;
+    }
+
     public function vehicle()
     {
         return $this->belongsTo(Vehicle::class);

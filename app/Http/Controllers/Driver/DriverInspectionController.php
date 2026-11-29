@@ -71,13 +71,26 @@ class DriverInspectionController extends Controller
             $photoPath = $request->file('photo')->store("inspections/{$driver->vehicle->id}", 'public');
         }
 
+        // Normalize to the same list-of-objects shape the mobile app writes
+        // ({key, status, note}), so every report-reading screen (which keys
+        // off that shape via VehicleInspection::$items_normalized) sees one
+        // consistent format regardless of which app the driver used.
+        $items = [];
+        foreach ($data['items'] as $key => $item) {
+            $items[] = [
+                'key'    => $key,
+                'status' => $item['status'],
+                'note'   => $item['notes'] ?? null,
+            ];
+        }
+
         VehicleInspection::create([
             'vehicle_id'      => $driver->vehicle->id,
             'driver_id'       => $driver->id,
             'trip_id'         => $data['trip_id'] ?? null,
             'inspection_type' => $data['inspection_type'],
             'inspected_at'    => now(),
-            'items'           => $data['items'],
+            'items'           => $items,
             'overall_status'  => $data['overall_status'],
             'odometer_km'     => $data['odometer_km'] ?? null,
             'location'        => $data['location'] ?? null,

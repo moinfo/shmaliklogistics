@@ -12,6 +12,7 @@ use App\Models\RentPayment;
 use App\Models\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -692,6 +693,259 @@ class RealEstateController extends Controller
             'has_contract'         => true,
             'contract_url'         => $lease->contract_url,
             'contract_uploaded_at' => $lease->contract_uploaded_at?->toIso8601String(),
+        ]);
+    }
+
+    // ---------------------------------------------------------------------
+    // Reports
+    // ---------------------------------------------------------------------
+
+    // GET /api/staff/modules/real-estate/reports/profitability
+    //
+    // Mirrors App\Http\Controllers\System\RealEstate\ReportController::profitability().
+    public function reportProfitability(Request $request): JsonResponse
+    {
+        $request->validate([
+            'from' => 'nullable|date',
+            'to'   => 'nullable|date',
+        ]);
+
+        $from = $request->filled('from') ? Carbon::parse($request->from)->startOfDay() : null;
+        $to   = $request->filled('to') ? Carbon::parse($request->to)->endOfDay() : null;
+
+        $properties = Property::with('units:id,property_id,status')->orderBy('name')->get();
+
+        $unitToProperty = [];
+        foreach ($properties as $property) {
+            foreach ($property->units as $unit) {
+                $unitToProperty[$unit->id] = $property->id;
+            }
+        }
+
+        $billedByUnit = RentInvoice::query()
+            ->where('status', '!=', 'cancelled')
+            ->whereNotNull('property_unit_id')
+            ->when($from, fn ($q) => $q->where('due_date', '>=', $from))
+            ->when($to, fn ($q) => $q->where('due_date', '<=', $to))
+            ->selectRaw('property_unit_id, SUM(amount) as total')
+            ->groupBy('property_unit_id')
+            ->pluck('total', 'property_unit_id');
+
+        $collectedByUnit = RentPayment::query()
+            ->join('rent_invoices', 'rent_payments.rent_invoice_id', '=', 'rent_invoices.id')
+            ->whereNotNull('rent_invoices.property_unit_id')
+            ->when($from, fn ($q) => $q->where('rent_payments.payment_date', '>=', $from))
+            ->when($to, fn ($q) => $q->where('rent_payments.payment_date', '<=', $to))
+            ->selectRaw('rent_invoices.property_unit_id as property_unit_id, SUM(rent_payments.amount) as total')
+            ->groupBy('rent_invoices.property_unit_id')
+            ->pluck('total', 'property_unit_id');
+
+        $expenseByProperty = PropertyExpense::query()
+            ->when($from, fn ($q) => $q->where('expense_date', '>=', $from))
+            ->when($to, fn ($q) => $q->where('expense_date', '<=', $to))
+            ->selectRaw('property_id, SUM(amount_tzs) as total')
+            ->groupBy('property_id')
+            ->pluck('total', 'property_id');
+
+        $rows = [];
+        $totals = ['rent_collected' => 0.0, 'expense' => 0.0, 'net' => 0.0];
+
+        foreach ($properties as $property) {
+            $unitIds = $property->units->pluck('id');
+
+            $billed = 0.0;
+            $collected = 0.0;
+            foreach ($unitIds as $unitId) {
+                $billed += (float) ($billedByUnit[$unitId] ?? 0);
+                $collected += (float) ($collectedByUnit[$unitId] ?? 0);
+            }
+
+            $expense = (float) ($expenseByProperty[$property->id] ?? 0);
+            $net = $collected - $expense;
+
+            $totalUnits = $property->units->count();
+            $occupiedUnits = $property->units->where('status', 'occupied')->count();
+            $occupancyPct = $totalUnits > 0 ? round(($occupiedUnits / $totalUnits) * 100, 1) : 0.0;
+
+            $rows[] = [
+                'id'                 => $property->id,
+                'name'               => $property->name,
+                'type'               => $property->type,
+                'rent_collected_tzs' => round($collected, 2),
+                'rent_billed_tzs'    => round($billed, 2),
+                'expense_tzs'        => round($expense, 2),
+                'net_tzs'            => round($net, 2),
+                'occupancy_pct'      => $occupancyPct,
+            ];
+
+            $totals['rent_collected'] += $collected;
+            $totals['expense'] += $expense;
+            $totals['net'] += $net;
+        }
+
+        return response()->json([
+            'rows'   => $rows,
+            'totals' => [
+                'rent_collected' => round($totals['rent_collected'], 2),
+                'expense'        => round($totals['expense'], 2),
+                'net'            => round($totals['net'], 2),
+            ],
+        ]);
+    }
+
+    // GET /api/staff/modules/real-estate/reports/occupancy
+    //
+    // Mirrors App\Http\Controllers\System\RealEstate\ReportController::occupancy().
+    public function reportOccupancy(): JsonResponse
+    {
+        $properties = Property::with('units:id,property_id,status')->orderBy('name')->get();
+
+        $rollByUnit = Lease::query()
+            ->where('status', 'active')
+            ->selectRaw('property_unit_id, SUM(rent_amount) as total')
+            ->groupBy('property_unit_id')
+            ->pluck('total', 'property_unit_id');
+
+        $rows = [];
+        $totals = ['units' => 0, 'occupied' => 0, 'vacant' => 0, 'occupancy_pct' => 0.0];
+
+        foreach ($properties as $property) {
+            $totalUnits = $property->units->count();
+            $occupiedUnits = $property->units->where('status', 'occupied')->count();
+            $vacantUnits = $totalUnits - $occupiedUnits;
+            $occupancyPct = $totalUnits > 0 ? round(($occupiedUnits / $totalUnits) * 100, 1) : 0.0;
+
+            $monthlyRoll = 0.0;
+            foreach ($property->units as $unit) {
+                $monthlyRoll += (float) ($rollByUnit[$unit->id] ?? 0);
+            }
+
+            $rows[] = [
+                'id'             => $property->id,
+                'name'           => $property->name,
+                'type'           => $property->type,
+                'total_units'    => $totalUnits,
+                'occupied_units' => $occupiedUnits,
+                'vacant_units'   => $vacantUnits,
+                'occupancy_pct'  => $occupancyPct,
+                'monthly_roll'   => round($monthlyRoll, 2),
+            ];
+
+            $totals['units'] += $totalUnits;
+            $totals['occupied'] += $occupiedUnits;
+            $totals['vacant'] += $vacantUnits;
+        }
+
+        $totals['occupancy_pct'] = $totals['units'] > 0
+            ? round(($totals['occupied'] / $totals['units']) * 100, 1)
+            : 0.0;
+
+        return response()->json([
+            'properties' => $rows,
+            'totals'     => $totals,
+        ]);
+    }
+
+    // GET /api/staff/modules/real-estate/reports/arrears
+    //
+    // Mirrors App\Http\Controllers\System\RealEstate\ReportController::arrears().
+    public function reportArrears(): JsonResponse
+    {
+        $today = Carbon::today();
+
+        $invoices = RentInvoice::query()
+            ->where('status', '!=', 'cancelled')
+            ->with([
+                'payments:id,rent_invoice_id,amount',
+                'tenant:id,name',
+                'lease:id,lease_number',
+                'unit:id,unit_number,property_id',
+                'unit.property:id,name',
+            ])
+            ->get();
+
+        $groups = [];
+        $aging = ['d0_30' => 0.0, 'd31_60' => 0.0, 'd61_90' => 0.0, 'd90_plus' => 0.0];
+        $totalOutstanding = 0.0;
+
+        foreach ($invoices as $invoice) {
+            $paid = (float) $invoice->payments->sum('amount');
+            $balance = (float) $invoice->amount - $paid;
+
+            if ($balance <= 0) {
+                continue;
+            }
+
+            $totalOutstanding += $balance;
+
+            $dueDate = $invoice->due_date ? Carbon::parse($invoice->due_date) : null;
+            $daysOverdue = $dueDate ? max(0, $today->diffInDays($dueDate, false) * -1) : 0;
+
+            if ($daysOverdue <= 30) {
+                $aging['d0_30'] += $balance;
+            } elseif ($daysOverdue <= 60) {
+                $aging['d31_60'] += $balance;
+            } elseif ($daysOverdue <= 90) {
+                $aging['d61_90'] += $balance;
+            } else {
+                $aging['d90_plus'] += $balance;
+            }
+
+            $tenantName = $invoice->tenant?->name ?? 'Unknown';
+            $unit = $invoice->unit;
+            $propertyName = $unit?->property?->name;
+            $unitNumber = $unit?->unit_number;
+            $propertyLabel = $propertyName
+                ? trim($propertyName . ($unitNumber ? " — {$unitNumber}" : ''))
+                : ($unitNumber ?? '—');
+
+            $key = $invoice->tenant_id
+                ? 'tenant_' . $invoice->tenant_id
+                : 'lease_' . $invoice->lease_id;
+
+            if (! isset($groups[$key])) {
+                $groups[$key] = [
+                    'tenant_name'     => $tenantName,
+                    'property_label'  => $propertyLabel,
+                    'lease_number'    => $invoice->lease?->lease_number,
+                    'outstanding_tzs' => 0.0,
+                    'oldest_due_date' => $dueDate,
+                ];
+            }
+
+            $groups[$key]['outstanding_tzs'] += $balance;
+
+            if ($dueDate && (! $groups[$key]['oldest_due_date'] || $dueDate->lt($groups[$key]['oldest_due_date']))) {
+                $groups[$key]['oldest_due_date'] = $dueDate;
+            }
+        }
+
+        $rows = [];
+        foreach ($groups as $group) {
+            $oldest = $group['oldest_due_date'];
+            $daysOverdue = $oldest ? max(0, $today->diffInDays($oldest, false) * -1) : 0;
+
+            $rows[] = [
+                'tenant_name'     => $group['tenant_name'],
+                'property_label'  => $group['property_label'],
+                'lease_number'    => $group['lease_number'],
+                'outstanding_tzs' => round($group['outstanding_tzs'], 2),
+                'oldest_due_date' => $oldest ? $oldest->toDateString() : null,
+                'days_overdue'    => (int) $daysOverdue,
+            ];
+        }
+
+        usort($rows, fn ($a, $b) => $b['outstanding_tzs'] <=> $a['outstanding_tzs']);
+
+        return response()->json([
+            'rows'              => $rows,
+            'total_outstanding' => round($totalOutstanding, 2),
+            'aging'             => [
+                'd0_30'    => round($aging['d0_30'], 2),
+                'd31_60'   => round($aging['d31_60'], 2),
+                'd61_90'   => round($aging['d61_90'], 2),
+                'd90_plus' => round($aging['d90_plus'], 2),
+            ],
         ]);
     }
 }

@@ -10,6 +10,7 @@ use App\Models\Client;
 use App\Models\CompanySetting;
 use App\Models\Payment;
 use App\Models\Trip;
+use App\Services\FcmService;
 use Throwable;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -84,6 +85,15 @@ class InvoiceController extends Controller
             $this->syncItems($doc, $items);
             $this->recalculate($doc);
         });
+
+        if ($doc->client?->fcm_token) {
+            app(FcmService::class)->sendToToken(
+                $doc->client->fcm_token,
+                'Invoice Mpya',
+                "Invoice {$doc->document_number} imetengenezwa kwa jumla ya " . number_format($doc->total, 2),
+                ['type' => 'invoice_created', 'invoice_id' => (string) $doc->id],
+            );
+        }
 
         return redirect()->route('system.billing.invoices.show', $doc)
             ->with('success', "Invoice {$doc->document_number} created.");

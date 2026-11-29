@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Api\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceLog;
+use App\Models\Employee;
 use App\Models\EmployeeAdvance;
 use App\Models\EmployeeLoan;
 use App\Models\LeaveRequest;
+use App\Models\User;
+use App\Services\FcmService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -89,6 +92,8 @@ class HrController extends Controller
         // Reflect on employee status
         $leave->employee->update(['status' => 'on_leave']);
 
+        $this->notifyEmployee($leave->employee, 'Likizo Imekubaliwa', "Ombi lako la likizo ({$leave->start_date?->toDateString()} - {$leave->end_date?->toDateString()}) limekubaliwa.", ['type' => 'leave_approved']);
+
         return response()->json(['leave' => $leave->fresh('employee:id,name,employee_number')]);
     }
 
@@ -101,6 +106,8 @@ class HrController extends Controller
             'approved_by'    => $request->user()->id,
             'approval_notes' => $request->approval_notes,
         ]);
+
+        $this->notifyEmployee($leave->employee, 'Likizo Imekataliwa', "Ombi lako la likizo ({$leave->start_date?->toDateString()} - {$leave->end_date?->toDateString()}) limekataliwa.", ['type' => 'leave_rejected']);
 
         return response()->json(['leave' => $leave->fresh('employee:id,name,employee_number')]);
     }
@@ -121,6 +128,8 @@ class HrController extends Controller
 
         $advance->update($update);
 
+        $this->notifyEmployee($advance->employee, 'Advance Imekubaliwa', "Ombi lako la advance la " . number_format($advance->amount, 2) . " limekubaliwa.", ['type' => 'advance_approved']);
+
         return response()->json(['advance' => $advance->fresh('employee:id,name,employee_number')]);
     }
 
@@ -134,6 +143,8 @@ class HrController extends Controller
             'approved_by'    => $request->user()->id,
             'approval_notes' => $request->approval_notes,
         ]);
+
+        $this->notifyEmployee($advance->employee, 'Advance Imekataliwa', "Ombi lako la advance la " . number_format($advance->amount, 2) . " limekataliwa.", ['type' => 'advance_rejected']);
 
         return response()->json(['advance' => $advance->fresh('employee:id,name,employee_number')]);
     }
@@ -149,6 +160,8 @@ class HrController extends Controller
             'approval_notes' => $request->approval_notes,
         ]);
 
+        $this->notifyEmployee($loan->employee, 'Mkopo Umekubaliwa', "Mkopo wako {$loan->loan_number} umekubaliwa.", ['type' => 'loan_approved']);
+
         return response()->json(['loan' => $loan->fresh('employee:id,name,employee_number')]);
     }
 
@@ -162,6 +175,8 @@ class HrController extends Controller
             'approved_by'    => $request->user()->id,
             'approval_notes' => $request->approval_notes,
         ]);
+
+        $this->notifyEmployee($loan->employee, 'Mkopo Umekataliwa', "Mkopo wako {$loan->loan_number} umekataliwa.", ['type' => 'loan_rejected']);
 
         return response()->json(['loan' => $loan->fresh('employee:id,name,employee_number')]);
     }
@@ -195,5 +210,22 @@ class HrController extends Controller
             });
 
         return response()->json(['attendance' => $summary]);
+    }
+
+    // Employee HR records have no direct FK to a login User account — matched
+    // best-effort by email. Silently no-ops when there's no matching account
+    // or no device token, which is expected for most employees.
+    private function notifyEmployee(Employee $employee, string $title, string $body, array $data = []): void
+    {
+        if (! $employee->email) {
+            return;
+        }
+
+        $user = User::where('email', $employee->email)->first();
+        if (! $user?->fcm_token) {
+            return;
+        }
+
+        app(FcmService::class)->sendToToken($user->fcm_token, $title, $body, $data);
     }
 }

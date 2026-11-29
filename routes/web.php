@@ -49,6 +49,7 @@ use App\Http\Controllers\Settings\BankDetailController;
 use App\Http\Controllers\Settings\DepartmentController;
 use App\Http\Controllers\Settings\RoleController;
 use App\Http\Controllers\Settings\UserController;
+use App\Http\Controllers\Settings\InspectionAlertController;
 use App\Http\Controllers\System\Billing\QuoteRequestController;
 use App\Http\Controllers\System\HR\AllowanceController;
 use App\Http\Controllers\System\HR\BonusController;
@@ -492,6 +493,9 @@ Route::middleware(['auth', 'no.driver'])->prefix('system')->name('system.')->gro
         Route::put('users/{user}',           [UserController::class, 'update'])->name('users.update')->middleware('permission:settings.edit');
         Route::post('users/{user}/avatar',   [UserController::class, 'uploadAvatar'])->name('users.avatar.update')->middleware('permission:settings.edit');
         Route::delete('users/{user}',        [UserController::class, 'destroy'])->name('users.destroy')->middleware('permission:settings.edit');
+
+        Route::get('inspection-alerts',  [InspectionAlertController::class, 'index'])->name('inspection-alerts.index')->middleware('permission:settings.view');
+        Route::post('inspection-alerts', [InspectionAlertController::class, 'update'])->name('inspection-alerts.update')->middleware('permission:settings.edit');
     });
 });
 

@@ -9,7 +9,12 @@ use App\Models\Employee;
 use App\Models\EmployeeAdvance;
 use App\Models\EmployeeLoan;
 use App\Models\LeaveRequest;
+use App\Models\Lease;
 use App\Models\Permit;
+use App\Models\Property;
+use App\Models\PropertyUnit;
+use App\Models\RentInvoice;
+use App\Models\Tenant;
 use App\Models\Trip;
 use App\Models\Vehicle;
 use Illuminate\Http\JsonResponse;
@@ -76,6 +81,28 @@ class OverviewController extends Controller
                 'employees_count'   => Employee::count(),
                 'pending_approvals' => $pendingApprovals,
                 'pending_leave'     => LeaveRequest::where('status', 'pending')->count(),
+            ];
+        }
+
+        // ----- Real Estate -----
+        if ($user->hasPermission('realestate_properties.view')) {
+            $unitsTotal    = PropertyUnit::count();
+            $unitsOccupied = PropertyUnit::where('status', 'occupied')->count();
+
+            $overdueCount = RentInvoice::where(function ($q) {
+                $q->where('status', 'overdue')
+                  ->orWhere(function ($qq) {
+                      $qq->whereIn('status', ['unpaid', 'partial'])
+                         ->whereDate('due_date', '<', now());
+                  });
+            })->count();
+
+            $payload['real_estate'] = [
+                'properties_total'   => Property::count(),
+                'occupancy_pct'      => $unitsTotal > 0 ? round($unitsOccupied / $unitsTotal * 100) : 0,
+                'tenants_active'     => Tenant::where('status', 'active')->count(),
+                'monthly_rent_roll'  => (float) Lease::where('status', 'active')->sum('rent_amount'),
+                'overdue_count'      => $overdueCount,
             ];
         }
 

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\AlertService;
 use App\Services\FcmService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 
 class SendExpiryAlertNotifications extends Command
 {
@@ -28,10 +29,15 @@ class SendExpiryAlertNotifications extends Command
     public function handle(FcmService $fcm): int
     {
         // expired + critical + warning; drop "notice" (days > 30) to avoid noise.
-        $alerts = collect(AlertService::all(30))->filter(fn (array $a) => $a['days'] <= 30);
+        // Re-alert on a 7-day cooldown per item+severity tier, same pattern as
+        // gps:check-offline — otherwise every already-expired item (no lower bound
+        // on how overdue) gets pushed again every single day forever.
+        $alerts = collect(AlertService::all(30))
+            ->filter(fn (array $a) => $a['days'] <= 30)
+            ->filter(fn (array $a) => $this->isNewAlert($a));
 
         if ($alerts->isEmpty()) {
-            $this->info('No expiry alerts to send today.');
+            $this->info('No new expiry alerts to send today.');
             return self::SUCCESS;
         }
 
@@ -60,5 +66,16 @@ class SendExpiryAlertNotifications extends Command
 
         $this->info("Sent {$pushCount} expiry alert push(es).");
         return self::SUCCESS;
+    }
+
+    private function isNewAlert(array $alert): bool
+    {
+        $tier = match (true) {
+            $alert['days'] < 0  => 'expired',
+            $alert['days'] <= 7 => 'critical',
+            default             => 'warning',
+        };
+
+        return Cache::add("expiry_alert:{$alert['type']}:{$alert['href']}:{$tier}", 1, now()->addDays(7));
     }
 }

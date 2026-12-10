@@ -26,7 +26,14 @@ class BorderLogController extends Controller
         $start = $request->filled('start_date') ? $request->date('start_date') : now()->startOfMonth();
         $end   = $request->filled('end_date') ? $request->date('end_date') : now()->endOfMonth();
 
-        $query = BorderLog::with(['trip', 'tollSchedule', 'permit'])
+        // Whitelist columns on each relation — Trip and Permit carry financial/
+        // internal fields (costs, notes, created_by…) that this screen never
+        // shows and that would otherwise ride along in the page's JSON props.
+        $query = BorderLog::with([
+                'trip:id,trip_number,route_from,route_to',
+                'tollSchedule:id,route_from,route_to',
+                'permit:id,permit_number,permit_type',
+            ])
             ->whereBetween('arrived_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()])
             ->latest('arrived_at');
 

@@ -21,6 +21,7 @@ export default function CompanySettingsIndex({ company }) {
         company_phone:   company?.company_phone ?? '',
         company_email:   company?.company_email ?? '',
         company_tin:     company?.company_tin ?? '',
+        border_idle_day_cost: company?.border_idle_day_cost ?? '',
     });
 
     const submit = (e) => { e.preventDefault(); post('/system/settings/company'); };
@@ -63,6 +64,16 @@ export default function CompanySettingsIndex({ company }) {
 
                     <Box mt="xl" style={{ padding: '14px 16px', background: isDark ? 'var(--c-border-row)' : '#EFF6FF', borderRadius: 8, border: '1px solid var(--c-border-input)' }}>
                         <Text size="sm" style={{ color: '#3B82F6' }}>💡 The company name and address will appear on all printed salary slips. Update these before printing payslips for the first time.</Text>
+                    </Box>
+                </Box>
+
+                <Box style={{ background: isDark ? dk.card : '#fff', border: `1px solid ${cardBorder}`, borderRadius: 12, padding: '28px', maxWidth: 700, marginTop: 20 }}>
+                    <Text fw={700} size="sm" style={{ color: textPri, marginBottom: 4 }}>Border Delay Cost</Text>
+                    <Text size="xs" style={{ color: textSec, marginBottom: 20 }}>
+                        USD cost of one truck-day idle at a border (driver allowance, parking, financing, lost earnings). Used to turn the days logged on Border Logs into an estimated cost. Leave blank to keep the figure as an illustrative estimate only.
+                    </Text>
+                    <Box style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                        {inp('Cost per Idle Day (USD)', 'border_idle_day_cost', 'e.g. 80')}
                     </Box>
                 </Box>
             </Box>

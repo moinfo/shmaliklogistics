@@ -27,6 +27,7 @@ class CompanySettingController extends Controller
             'company_phone'   => 'nullable|string|max:50',
             'company_email'   => 'nullable|email|max:100',
             'company_tin'     => 'nullable|string|max:50',
+            'border_idle_day_cost' => 'nullable|numeric|min:0',
         ]);
 
         CompanySetting::get()->update($data);

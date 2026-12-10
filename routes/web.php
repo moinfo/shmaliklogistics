@@ -14,6 +14,8 @@ use App\Http\Controllers\System\DriverController;
 use App\Http\Controllers\System\GuarantorController;
 use App\Http\Controllers\System\ClientController;
 use App\Http\Controllers\System\PermitController;
+use App\Http\Controllers\System\BorderLogController;
+use App\Http\Controllers\Settings\TollScheduleController;
 use App\Http\Controllers\System\Billing\QuoteController;
 use App\Http\Controllers\System\Billing\ProformaController;
 use App\Http\Controllers\System\Billing\InvoiceController;
@@ -268,6 +270,10 @@ Route::middleware(['auth', 'no.driver'])->prefix('system')->name('system.')->gro
     // Permits
     $permResource('permits', PermitController::class, 'permits');
 
+    // Border logs — Toll & Border report (13 Nov 2026): arrival/permit times,
+    // amount paid vs official toll schedule, officer, and border-return tracking.
+    $permResource('border-logs', BorderLogController::class, 'border_logs', ['except' => ['show']]);
+
     // Billing — sub-modules each have their own permission key
     Route::prefix('billing')->name('billing.')->group(function () use ($permResource) {
         $permResource('quotes', QuoteController::class, 'billing_quotes');
@@ -454,6 +460,7 @@ Route::middleware(['auth', 'no.driver'])->prefix('system')->name('system.')->gro
     // Settings — every read = settings.view, every write = settings.edit
     Route::prefix('settings')->name('settings.')->group(function () use ($permResource) {
         $permResource('license-classes', LicenseClassController::class, 'settings', ['except' => ['show']]);
+        $permResource('toll-schedules', TollScheduleController::class, 'settings', ['except' => ['show']]);
         $permResource('document-types',  VehicleDocumentTypeController::class, 'settings', ['except' => ['show']]);
         $permResource('gps-devices', GpsDeviceController::class, 'settings', [
             'only' => ['index', 'store', 'update', 'destroy'],

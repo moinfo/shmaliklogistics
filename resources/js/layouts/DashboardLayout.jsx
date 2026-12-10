@@ -39,6 +39,7 @@ const navItems = [
 
     { icon: '👤', label: 'Drivers',   href: '/system/drivers', perm: 'drivers.view' },
     { icon: '🛂', label: 'Permits',   href: '/system/permits', perm: 'permits.view' },
+    { icon: '🚧', label: 'Border Logs', href: '/system/border-logs', perm: 'border_logs.view' },
     { icon: '👥', label: 'Clients',   href: '/system/clients', perm: 'clients.view' },
 
     // ── Billing ───────────────────────────────────────────────────────────────
@@ -148,6 +149,7 @@ const navItems = [
         children: [
             { icon: '🏢', label: 'Company Settings',        href: '/system/settings/company',                 perm: 'settings.view' },
             { icon: '🪪', label: 'Licence Classes',         href: '/system/settings/license-classes',         perm: 'settings.view' },
+            { icon: '🧾', label: 'Toll Schedule',            href: '/system/settings/toll-schedules',          perm: 'settings.view' },
             { icon: '📄', label: 'Document Types',          href: '/system/settings/document-types',          perm: 'settings.view' },
             { icon: '📡', label: 'GPS Devices',             href: '/system/settings/gps-devices',             perm: 'settings.view' },
             { icon: '💰', label: 'Payroll Settings',        href: '/system/settings/payroll',                 perm: 'settings.view' },

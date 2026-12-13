@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { Box, Text, Group, Stack, SimpleGrid } from '@mantine/core';
 import { useMantineColorScheme } from '@mantine/core';
+import { useState } from 'react';
 import DashboardLayout from '../../../layouts/DashboardLayout';
 
 const dk = { card: '#0F1E32', border: 'var(--c-border-color)', divider: 'rgba(255,255,255,0.06)', textPri: '#E2E8F0', textSec: 'var(--c-text-secondary)', textMut: 'var(--c-text-muted)' };
@@ -76,12 +77,21 @@ export default function NotificationsIndex({ alerts, grouped, counts }) {
     const textSec = isDark ? dk.textSec : '#64748B';
 
     const total = alerts.length;
+    const [filter, setFilter] = useState(null); // null shows every section
+    const toggle = (key) => setFilter((current) => (current === key ? null : key));
 
     const summaryCards = [
-        { label: 'Expired',  count: counts.expired,  color: '#EF4444' },
-        { label: 'Critical', count: counts.critical,  color: '#F59E0B' },
-        { label: 'Warning',  count: counts.warning,   color: '#F97316' },
-        { label: 'Notice',   count: counts.notice,    color: '#3B82F6' },
+        { key: 'expired',  label: 'Expired',  color: '#EF4444' },
+        { key: 'critical', label: 'Critical', color: '#F59E0B' },
+        { key: 'warning',  label: 'Warning',  color: '#F97316' },
+        { key: 'notice',   label: 'Notice',   color: '#3B82F6' },
+    ];
+
+    const sections = [
+        { key: 'expired',  title: 'Expired / Overdue',        color: '#EF4444', emptyText: 'No expired items.' },
+        { key: 'critical', title: 'Critical — within 7 days', color: '#F59E0B', emptyText: 'Nothing critical.' },
+        { key: 'warning',  title: 'Warning — within 30 days', color: '#F97316', emptyText: 'No warnings.' },
+        { key: 'notice',   title: 'Notice — 31–60 days',      color: '#3B82F6', emptyText: 'No upcoming notices.' },
     ];
 
     return (
@@ -99,12 +109,24 @@ export default function NotificationsIndex({ alerts, grouped, counts }) {
 
             {/* Summary row */}
             <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md" mb="xl">
-                {summaryCards.map(c => (
-                    <Box key={c.label} style={{ background: c.color + '12', border: `1px solid ${c.color}30`, borderRadius: 12, padding: '16px 20px' }}>
-                        <Text size="xs" fw={700} style={{ color: c.color, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{c.label}</Text>
-                        <Text fw={900} size="xl" style={{ color: c.color, lineHeight: 1 }}>{c.count}</Text>
-                    </Box>
-                ))}
+                {summaryCards.map(c => {
+                    const active = filter === c.key;
+
+                    return (
+                        <Box key={c.key} component="button" type="button" aria-pressed={active} onClick={() => toggle(c.key)}
+                            style={{
+                                textAlign: 'left', cursor: 'pointer', font: 'inherit', borderRadius: 12, padding: '16px 20px',
+                                background: c.color + (active ? '2E' : '12'),
+                                border: `2px solid ${active ? c.color : c.color + '30'}`,
+                                boxShadow: active ? `0 6px 18px ${c.color}40` : 'none',
+                                opacity: filter && !active ? 0.6 : 1,
+                                transition: 'all 0.15s',
+                            }}>
+                            <Text size="xs" fw={700} style={{ color: c.color, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{c.label}</Text>
+                            <Text fw={900} size="xl" style={{ color: c.color, lineHeight: 1 }}>{counts[c.key]}</Text>
+                        </Box>
+                    );
+                })}
             </SimpleGrid>
 
             {total === 0 ? (
@@ -115,10 +137,15 @@ export default function NotificationsIndex({ alerts, grouped, counts }) {
                 </Box>
             ) : (
                 <>
-                    <Section title="Expired / Overdue"    color="#EF4444" alerts={grouped.expired}  isDark={isDark} emptyText="No expired items." />
-                    <Section title="Critical — within 7 days" color="#F59E0B" alerts={grouped.critical} isDark={isDark} emptyText="Nothing critical." />
-                    <Section title="Warning — within 30 days" color="#F97316" alerts={grouped.warning}  isDark={isDark} emptyText="No warnings." />
-                    <Section title="Notice — 31–60 days"      color="#3B82F6" alerts={grouped.notice}   isDark={isDark} emptyText="No upcoming notices." />
+                    {filter && (
+                        <Box component="button" type="button" onClick={() => setFilter(null)}
+                            style={{ background: 'none', border: 'none', padding: 0, marginBottom: 12, cursor: 'pointer', color: '#3B82F6', fontWeight: 600, fontSize: 13 }}>
+                            ← Show all alerts
+                        </Box>
+                    )}
+                    {sections.filter(section => !filter || section.key === filter).map(({ key, ...section }) => (
+                        <Section key={key} {...section} alerts={grouped[key]} isDark={isDark} />
+                    ))}
                 </>
             )}
         </DashboardLayout>

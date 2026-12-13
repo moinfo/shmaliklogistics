@@ -187,6 +187,30 @@ class OpsController extends Controller
             }
         }
 
+        // 2b) Custom document types (Settings → Document Types).
+        $customDocs = array_diff_key(Vehicle::documentLabels(), Vehicle::DOCUMENT_FIELDS);
+
+        foreach (Vehicle::whereNotNull('extra_documents')->get(['id', 'plate', 'extra_documents']) as $vehicle) {
+            foreach ($customDocs as $key => $label) {
+                $date = $vehicle->documentDate($key);
+                if (! $date || $date->gt($soon)) {
+                    continue;
+                }
+                $days = (int) now()->startOfDay()->diffInDays($date->startOfDay(), false);
+                $alerts[] = [
+                    'id'       => "vehicle_{$key}_{$vehicle->id}",
+                    'kind'     => 'vehicle_document',
+                    'severity' => $days < 0 ? 'critical' : ($days <= 7 ? 'warning' : 'info'),
+                    'title'    => $days < 0
+                        ? "{$label} ya {$vehicle->plate} imeisha muda"
+                        : "{$label} ya {$vehicle->plate} inakaribia kuisha",
+                    'message'  => $label . ': ' . $date->format('d M Y') . ' · ' . self::humanDays($days),
+                    'href'     => "/system/fleet/{$vehicle->id}",
+                    'cta'      => 'Ona Gari',
+                ];
+            }
+        }
+
         // 3) Permits expiring (or expired) within 30 days.
         $permits = Permit::query()
             ->whereNotNull('expiry_date')

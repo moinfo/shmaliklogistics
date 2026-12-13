@@ -10,7 +10,7 @@ class NotificationsController extends Controller
 {
     public function __invoke()
     {
-        $alerts = AlertService::all(60);
+        $alerts = AlertService::visibleTo(request()->user(), 60);
 
         $grouped = [
             'expired'  => array_values(array_filter($alerts, fn($a) => $a['days'] < 0)),

@@ -62,7 +62,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => $request->session()->get('success'),
                 'error'   => $request->session()->get('error'),
             ],
-            'alert_count' => fn () => $request->user() ? AlertService::count() : 0,
+            'alert_count' => fn () => $request->user() ? AlertService::count($request->user()) : 0,
             'driverAlerts' => function () use ($request) {
                 $user = $request->user();
                 if (! $user || $user->role?->slug !== 'driver' || ! $user->driver) {

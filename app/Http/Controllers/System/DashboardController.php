@@ -57,7 +57,7 @@ class DashboardController extends Controller
             ->limit(6)
             ->get(['id', 'plate', 'type', 'status', 'driver_id']);
 
-        $alerts = array_slice(AlertService::all(30), 0, 8);
+        $alerts = array_slice(AlertService::visibleTo(request()->user(), 30), 0, 8);
 
         // 12-month revenue & expense trend
         $monthlyTrend = collect(range(11, 0))->map(function ($offset) {

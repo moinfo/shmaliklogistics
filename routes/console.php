@@ -13,7 +13,7 @@ Schedule::command('gps:check-offline')->everyFiveMinutes()->withoutOverlapping()
 Schedule::command('gps:prune')->dailyAt('03:00');
 
 // Push expiry alerts (licences, visas, permits, vehicle docs, overdue invoices) to staff.
-Schedule::command('notifications:expiry-alerts')->dailyAt('07:00');
+Schedule::command('notifications:expiry-alerts')->dailyAt('07:00')->timezone('Africa/Dar_es_Salaam');
 
 // Nag on-duty drivers who haven't submitted their 3 daily vehicle inspections yet,
 // every 30 minutes within each window. Times are East Africa Time (the business's

@@ -3,16 +3,36 @@
 namespace App\Services;
 
 use App\Models\BillingDocument;
+use App\Models\ComplianceItem;
 use App\Models\Driver;
 use App\Models\GpsEvent;
 use App\Models\Permit;
+use App\Models\User;
 use App\Models\Vehicle;
+use Carbon\CarbonInterface;
 
 class AlertService
 {
-    public static function count(): int
+    public static function count(?User $user = null): int
     {
-        return count(self::all(30));
+        return count(self::visibleTo($user, 30));
+    }
+
+    /** Alerts for the web UI: certificates only show to users allowed to see them. */
+    public static function visibleTo(?User $user, int $days = 30): array
+    {
+        $alerts = self::all($days);
+
+        if ($user?->hasPermission('compliance.view')) {
+            return $alerts;
+        }
+
+        return array_values(array_filter($alerts, fn (array $a) => $a['type'] !== 'compliance'));
+    }
+
+    private static function daysLeft(CarbonInterface $date): int
+    {
+        return (int) now()->startOfDay()->diffInDays($date->copy()->startOfDay(), false);
     }
 
     public static function all(int $days = 30): array
@@ -27,6 +47,7 @@ class AlertService
             ->get(['id', 'name', 'license_expiry']) as $d) {
             $left = (int) now()->startOfDay()->diffInDays($d->license_expiry->copy()->startOfDay(), false);
             $alerts[] = [
+                'key'      => "licence:{$d->id}",
                 'type'     => 'licence',
                 'icon'     => '🪪',
                 'color'    => $left < 0 ? '#EF4444' : ($left <= 7 ? '#F59E0B' : '#F97316'),
@@ -45,6 +66,7 @@ class AlertService
             ->get(['id', 'name', 'visa_expiry']) as $d) {
             $left = (int) now()->startOfDay()->diffInDays($d->visa_expiry->copy()->startOfDay(), false);
             $alerts[] = [
+                'key'      => "visa:{$d->id}",
                 'type'     => 'visa',
                 'icon'     => '🛂',
                 'color'    => $left < 0 ? '#EF4444' : ($left <= 7 ? '#F59E0B' : '#F97316'),
@@ -62,6 +84,7 @@ class AlertService
             ->get(['id', 'permit_type', 'vehicle_plate', 'expiry_date']) as $p) {
             $left = (int) now()->startOfDay()->diffInDays($p->expiry_date->copy()->startOfDay(), false);
             $alerts[] = [
+                'key'      => "permit:{$p->id}",
                 'type'     => 'permit',
                 'icon'     => '📋',
                 'color'    => $left < 0 ? '#EF4444' : ($left <= 7 ? '#F59E0B' : '#F97316'),
@@ -82,6 +105,7 @@ class AlertService
             ->get(['id', 'document_number', 'client_id', 'due_date', 'total']) as $inv) {
             $left = (int) now()->startOfDay()->diffInDays($inv->due_date->copy()->startOfDay(), false);
             $alerts[] = [
+                'key'      => "invoice:{$inv->id}",
                 'type'     => 'invoice',
                 'icon'     => '💰',
                 'color'    => '#EF4444',
@@ -92,24 +116,22 @@ class AlertService
             ];
         }
 
-        // Vehicle document expiries
-        $vehicleFields = [
-            'insurance_expiry'             => 'Insurance',
-            'road_licence_expiry'          => 'Road Licence',
-            'fitness_expiry'               => 'Fitness Cert',
-            'tra_sticker_expiry'           => 'TRA Sticker',
-            'goods_vehicle_licence_expiry' => 'Goods Licence',
-        ];
+        // Vehicle document expiries — built-in columns and custom document types.
+        // Vehicles in maintenance still need valid papers, so only retired ones are skipped.
+        $documentLabels = Vehicle::documentLabels();
+        $vehicles       = Vehicle::where('status', '!=', 'retired')->orderBy('plate')->get();
+        $limit          = now()->addDays($days);
 
-        foreach ($vehicleFields as $field => $label) {
-            foreach (Vehicle::whereNotNull($field)
-                ->where($field, '<=', now()->addDays($days))
-                ->whereNotIn('status', ['retired', 'maintenance'])
-                ->orderBy($field)
-                ->get(['id', 'plate', $field]) as $v) {
-                $expiry = $v->$field;
-                $left   = (int) now()->startOfDay()->diffInDays($expiry->copy()->startOfDay(), false);
+        foreach ($vehicles as $v) {
+            foreach ($documentLabels as $key => $label) {
+                $expiry = $v->documentDate($key);
+                if (! $expiry || $expiry->gt($limit)) {
+                    continue;
+                }
+
+                $left     = self::daysLeft($expiry);
                 $alerts[] = [
+                    'key'      => "vehicle:{$v->id}:{$key}",
                     'type'     => 'vehicle',
                     'icon'     => '🚗',
                     'color'    => $left < 0 ? '#EF4444' : ($left <= 7 ? '#F59E0B' : '#F97316'),
@@ -119,6 +141,26 @@ class AlertService
                     'href'     => "/system/fleet/{$v->id}",
                 ];
             }
+        }
+
+        // Company certificates & renewals. Items tied to a vehicle document are
+        // skipped here: the vehicle loop above already reports them.
+        foreach (ComplianceItem::whereNull('vehicle_document')->whereNotNull('expiry_date')
+            ->where('expiry_date', '<=', $limit)
+            ->with('vehicle:id,plate')
+            ->orderBy('expiry_date')
+            ->get() as $item) {
+            $left     = self::daysLeft($item->expiry_date);
+            $alerts[] = [
+                'key'      => "compliance:{$item->id}:{$item->expiry_date->toDateString()}",
+                'type'     => 'compliance',
+                'icon'     => '📜',
+                'color'    => $left < 0 ? '#EF4444' : ($left <= 7 ? '#F59E0B' : '#F97316'),
+                'title'    => $left < 0 ? "{$item->name} EXPIRED" : "{$item->name} expiring",
+                'subtitle' => $item->subject,
+                'days'     => $left,
+                'href'     => "/system/compliance/{$item->id}",
+            ];
         }
 
         // Unacknowledged tracker alerts from the last 2 days (zone enter/exit is informational, not listed here)
@@ -131,6 +173,7 @@ class AlertService
             ->get() as $e) {
             [$label, $icon] = GpsEvent::TYPES[$e->type] ?? [$e->type, '📡'];
             $alerts[] = [
+                'key'      => 'gps:tracking',
                 'type'     => 'gps',
                 'icon'     => $icon,
                 'color'    => $e->severity === 'critical' ? '#EF4444' : '#F59E0B',

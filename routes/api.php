@@ -16,6 +16,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/login', [AuthController::class, 'login']);
 
+Route::get('/compliance-invoice', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'invoiceFile'])->middleware('signed')->name('api.compliance.invoice');
+
+// Receipt / certificate files: no login header here, the signed link is the permission.
+Route::get('/compliance-files/{renewal}/{kind}', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'file'])
+    ->whereIn('kind', ['receipt', 'certificate'])->middleware('signed')->name('api.compliance.file');
+
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/device-token', [\App\Http\Controllers\Api\DeviceTokenController::class, 'store']);
@@ -77,6 +83,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
             Route::get('/maintenance', [\App\Http\Controllers\Api\Staff\Modules\MaintenanceController::class, 'index'])->middleware('permission:maintenance.view');
             Route::get('/maintenance/{id}', [\App\Http\Controllers\Api\Staff\Modules\MaintenanceController::class, 'show'])->middleware('permission:maintenance.view');
+
+            Route::get('/compliance', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'index'])->middleware('permission:compliance.view');
+            Route::get('/compliance/options', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'options'])->middleware('permission:compliance.view');
+            Route::get('/compliance/{id}', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'show'])->middleware('permission:compliance.view');
+            Route::post('/compliance', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'store'])->middleware('permission:compliance.create');
+            Route::post('/compliance/invoice', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'invoiceLink'])->middleware('permission:compliance.view');
+            Route::put('/compliance/{id}', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'update'])->middleware('permission:compliance.edit');
+            Route::post('/compliance/{id}/renewals', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'storeRenewal'])->middleware('permission:compliance.edit');
+            Route::delete('/compliance/{id}', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'destroy'])->middleware('permission:compliance.delete');
+            Route::delete('/compliance/renewals/{renewal}', [\App\Http\Controllers\Api\Staff\Modules\ComplianceController::class, 'destroyRenewal'])->middleware('permission:compliance.delete');
 
             Route::get('/documents', [\App\Http\Controllers\Api\Staff\Modules\DocumentController::class, 'index'])->middleware('permission:documents.view');
 

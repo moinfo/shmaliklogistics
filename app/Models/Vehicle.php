@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 class Vehicle extends Model
 {
@@ -35,6 +36,50 @@ class Vehicle extends Model
         'gps_lng'                      => 'decimal:7',
         'gps_last_seen'                => 'datetime',
     ];
+
+    // Built-in document date columns => label.
+    public const DOCUMENT_FIELDS = [
+        'insurance_expiry'             => 'Insurance',
+        'road_licence_expiry'          => 'Road Licence',
+        'fitness_expiry'               => 'Fitness Cert',
+        'tra_sticker_expiry'           => 'TRA Sticker',
+        'goods_vehicle_licence_expiry' => 'Goods Licence',
+    ];
+
+    /**
+     * Every document a vehicle can carry: the built-in columns plus the custom
+     * types from Settings → Document Types (keyed "extra:{id}").
+     */
+    public static function documentLabels(): array
+    {
+        $custom = VehicleDocumentType::active()->custom()->orderBy('sort_order')->get()
+            ->mapWithKeys(fn ($type) => ["extra:{$type->id}" => $type->name])
+            ->all();
+
+        return self::DOCUMENT_FIELDS + $custom;
+    }
+
+    public function documentDate(string $key): ?Carbon
+    {
+        $value = str_starts_with($key, 'extra:')
+            ? ($this->extra_documents[substr($key, 6)] ?? null)
+            : $this->{$key};
+
+        return $value ? Carbon::parse($value) : null;
+    }
+
+    public function setDocumentDate(string $key, Carbon $date): void
+    {
+        if (str_starts_with($key, 'extra:')) {
+            $extra = $this->extra_documents ?? [];
+            $extra[substr($key, 6)] = $date->toDateString();
+            $this->extra_documents = $extra;
+        } else {
+            $this->{$key} = $date;
+        }
+
+        $this->save();
+    }
 
     public function driver()
     {

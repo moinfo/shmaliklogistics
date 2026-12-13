@@ -16,6 +16,7 @@ const MODULES = [
     { key: 'inspections',                 label: 'Vehicle Inspections',       actions: ['view'] },
     { key: 'trip_check_ins',              label: 'Trip Check-Ins',            actions: ['view'] },
     { key: 'permits',                     label: 'Permits',                   actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'compliance',                  label: 'Certificates & Renewals',   actions: ['view', 'create', 'edit', 'delete'] },
     { key: 'border_logs',                 label: 'Border Logs',               actions: ['view', 'create', 'edit', 'delete'] },
     { key: 'clients',                     label: 'Clients',                   actions: ['view', 'create', 'edit', 'delete'] },
     { key: 'cargo',                       label: 'Cargo',                     actions: ['view', 'create', 'edit', 'delete'] },

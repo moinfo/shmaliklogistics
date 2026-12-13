@@ -24,16 +24,18 @@ class SendExpiryAlertNotifications extends Command
         'vehicle' => 'fleet.view',
         'invoice' => 'billing_invoices.view',
         'gps'     => 'fleet.view',
+        'compliance' => 'compliance.view',
     ];
 
     public function handle(FcmService $fcm): int
     {
-        // expired + critical + warning; drop "notice" (days > 30) to avoid noise.
-        // Re-alert on a 7-day cooldown per item+severity tier, same pattern as
+        // expired + critical + warning; drop "notice" (days > 30) to avoid noise,
+        // except certificates, whose first reminder is 60 days ahead.
+        // Re-alert on a cooldown per document+tier, same pattern as
         // gps:check-offline — otherwise every already-expired item (no lower bound
         // on how overdue) gets pushed again every single day forever.
-        $alerts = collect(AlertService::all(30))
-            ->filter(fn (array $a) => $a['days'] <= 30)
+        $alerts = collect(AlertService::all(60))
+            ->filter(fn (array $a) => $a['days'] <= ($a['type'] === 'compliance' ? 60 : 30))
             ->filter(fn (array $a) => $this->isNewAlert($a));
 
         if ($alerts->isEmpty()) {
@@ -57,7 +59,8 @@ class SendExpiryAlertNotifications extends Command
                         $user->fcm_token,
                         $alert['title'],
                         "{$alert['subtitle']} — {$status}",
-                        ['type' => 'expiry_alert', 'alert_type' => $alert['type']],
+                        // href tells the app which screen to open when tapped.
+                        ['type' => 'expiry_alert', 'alert_type' => $alert['type'], 'href' => $alert['href']],
                     );
                     $pushCount++;
                 }
@@ -70,12 +73,20 @@ class SendExpiryAlertNotifications extends Command
 
     private function isNewAlert(array $alert): bool
     {
+        if ($alert['type'] === 'compliance' && $alert['days'] >= 0) {
+            // One reminder each at 60, 30, 14, 7 and 1 day(s) before expiry. The key
+            // carries the expiry date, so a renewal starts the cycle afresh.
+            $stage = collect([1, 7, 14, 30, 60])->first(fn (int $d) => $alert['days'] <= $d);
+
+            return Cache::add("expiry_alert:{$alert['key']}:{$stage}", 1, now()->addDays(70));
+        }
+
         $tier = match (true) {
             $alert['days'] < 0  => 'expired',
             $alert['days'] <= 7 => 'critical',
             default             => 'warning',
         };
 
-        return Cache::add("expiry_alert:{$alert['type']}:{$alert['href']}:{$tier}", 1, now()->addDays(7));
+        return Cache::add("expiry_alert:{$alert['key']}:{$tier}", 1, now()->addDays(7));
     }
 }

@@ -39,6 +39,7 @@ const navItems = [
 
     { icon: '👤', label: 'Drivers',   href: '/system/drivers', perm: 'drivers.view' },
     { icon: '🛂', label: 'Permits',   href: '/system/permits', perm: 'permits.view' },
+    { icon: '📜', label: 'Certificates & Renewals', href: '/system/compliance', perm: 'compliance.view' },
     { icon: '🚧', label: 'Border Logs', href: '/system/border-logs', perm: 'border_logs.view' },
     { icon: '👥', label: 'Clients',   href: '/system/clients', perm: 'clients.view' },
 

@@ -24,6 +24,7 @@ use App\Http\Controllers\System\Billing\DebtorsController;
 use App\Http\Controllers\System\ExpenseController;
 use App\Http\Controllers\System\MaintenanceController;
 use App\Http\Controllers\System\DocumentController;
+use App\Http\Controllers\System\ComplianceController;
 use App\Http\Controllers\System\NotificationsController;
 use App\Http\Controllers\System\RouteProfitabilityController;
 use App\Http\Controllers\System\FinancialSummaryController;
@@ -308,6 +309,14 @@ Route::middleware(['auth', 'no.driver'])->prefix('system')->name('system.')->gro
     Route::get('maintenance/dashboard', MaintenanceDashboardController::class)->name('maintenance.dashboard')->middleware('permission:maintenance.view');
     $permResource('maintenance', MaintenanceController::class, 'maintenance');
     Route::get('maintenance/{maintenance}/export', [MaintenanceController::class, 'export'])->name('maintenance.export')->middleware('permission:maintenance.view');
+
+    // Certificates & Renewals
+    $permResource('compliance', ComplianceController::class, 'compliance', ['parameters' => ['compliance' => 'item']]);
+    Route::post('compliance/invoice', [ComplianceController::class, 'draftInvoice'])->name('compliance.invoice.draft')->middleware('permission:compliance.view');
+    Route::get('compliance/{item}/invoice', [ComplianceController::class, 'invoice'])->name('compliance.invoice')->middleware('permission:compliance.view');
+    Route::post('compliance/{item}/renewals', [ComplianceController::class, 'storeRenewal'])->name('compliance.renewals.store')->middleware('permission:compliance.edit');
+    Route::delete('compliance/renewals/{renewal}', [ComplianceController::class, 'destroyRenewal'])->name('compliance.renewals.destroy')->middleware('permission:compliance.delete');
+    Route::get('compliance/renewals/{renewal}/{kind}', [ComplianceController::class, 'file'])->whereIn('kind', ['receipt', 'certificate'])->name('compliance.renewals.file')->middleware('permission:compliance.view');
 
     // Documents
     $permResource('documents', DocumentController::class, 'documents', ['only' => ['index', 'create', 'store', 'destroy']]);

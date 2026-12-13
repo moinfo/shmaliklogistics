@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\AlertService;
 use App\Services\FcmService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 class SendExpiryAlertNotifications extends Command
@@ -53,7 +54,7 @@ class SendExpiryAlertNotifications extends Command
                 ->filter(fn (User $u) => $u->hasPermission($permission));
 
             foreach ($recipients as $user) {
-                foreach ($permissionAlerts as $alert) {
+                foreach ($this->ownOnly($user, $permissionAlerts) as $alert) {
                     $status = $alert['days'] < 0 ? 'IMEPITWA MUDA' : "siku {$alert['days']} zilizobaki";
                     $fcm->sendToToken(
                         $user->fcm_token,
@@ -69,6 +70,18 @@ class SendExpiryAlertNotifications extends Command
 
         $this->info("Sent {$pushCount} expiry alert push(es).");
         return self::SUCCESS;
+    }
+
+    /** Drivers only hear about the truck assigned to them; office staff get every alert. */
+    private function ownOnly(User $user, Collection $alerts): Collection
+    {
+        if ($user->role?->slug !== 'driver') {
+            return $alerts;
+        }
+
+        $truckId = $user->driver?->vehicle?->id;
+
+        return $alerts->filter(fn (array $a) => $truckId !== null && ($a['vehicle_id'] ?? null) === $truckId);
     }
 
     private function isNewAlert(array $alert): bool

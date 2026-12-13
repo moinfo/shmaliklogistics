@@ -137,6 +137,7 @@ class AlertService
                     'color'    => $left < 0 ? '#EF4444' : ($left <= 7 ? '#F59E0B' : '#F97316'),
                     'title'    => $left < 0 ? "Vehicle {$label} EXPIRED" : "Vehicle {$label} expiring",
                     'subtitle' => $v->plate,
+                    'vehicle_id' => $v->id,
                     'days'     => $left,
                     'href'     => "/system/fleet/{$v->id}",
                 ];
@@ -179,6 +180,7 @@ class AlertService
                 'color'    => $e->severity === 'critical' ? '#EF4444' : '#F59E0B',
                 'title'    => $label,
                 'subtitle' => $e->message,
+                'vehicle_id' => $e->vehicle_id,
                 'days'     => 0,
                 'href'     => '/system/fleet/tracking-alerts',
             ];
